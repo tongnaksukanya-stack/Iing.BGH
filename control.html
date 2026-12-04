@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Black God Hub — Web Control</title>
+<style>
+  :root {
+    --bg: #08080c;
+    --panel: #111118;
+    --panel2: #15151f;
+    --border: #242434;
+    --text: #f5f5f5;
+    --muted: #9a9aa6;
+    --accent: #ffbe5a;
+    --ok: #46e65a;
+    --bad: #eb4646;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 26px 18px 60px; }
+
+  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  header h1 {
+    font-size: 20px; margin: 0; font-weight: 800; letter-spacing: -0.01em;
+    background: linear-gradient(90deg, #fff, var(--accent));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .conn { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); flex-shrink: 0; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .conn input {
+    background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 8px 10px; font-size: 14px; width: 120px; letter-spacing: 2px; text-align: center;
+  }
+  .conn button {
+    background: var(--accent); color: #0a0a0e; border: none; border-radius: 8px;
+    padding: 8px 16px; font-weight: 700; cursor: pointer;
+  }
+  .conn button:hover { opacity: 0.9; }
+
+  .status-msg { color: var(--muted); font-size: 12.5px; margin-bottom: 18px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .cat {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+  }
+  .cat h2 {
+    font-size: 13px; color: var(--accent); margin: 0 0 12px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 2px; border-bottom: 1px solid #1a1a26;
+  }
+  .row:last-child { border-bottom: none; }
+  .row .name { font-size: 14px; }
+
+  .switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; background: #2a2a38; border-radius: 999px; cursor: pointer;
+    transition: 0.18s;
+  }
+  .slider::before {
+    content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px;
+    background: #9a9aa6; border-radius: 50%; transition: 0.18s;
+  }
+  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(20px); background: #0a0a0e; }
+
+  footer { margin-top: 26px; color: var(--muted); font-size: 11.5px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>BLACK GOD HUB — WEB CONTROL</h1>
+    <div class="conn">
+      <span class="dot" id="dot"></span>
+      <input id="codeInput" type="text" maxlength="6" placeholder="รหัส 6 หลัก" />
+      <button id="connectBtn">เชื่อมต่อ</button>
+    </div>
+  </header>
+  <div class="status-msg" id="statusMsg">พิมพ์รหัสที่โชว์มุมจอใน Roblox แล้วกด "เชื่อมต่อ"</div>
+  <div class="grid" id="grid"></div>
+  <footer>Black God Hub — สวิตช์ที่กดจะถูกส่งไปคิวไว้ แล้ว Roblox จะมาดึงไปทำงานภายในไม่กี่วินาที</footer>
+</div>
+
+<script>
+  // แก้บรรทัดนี้ให้ชี้ไปที่เซิร์ฟเวอร์ connector.js ของคุณ (ไฟล์ที่ 3)
+  var API_BASE = "https://YOUR-DOMAIN-HERE.example.com";
+
+  var dot = document.getElementById("dot");
+  var codeInput = document.getElementById("codeInput");
+  var connectBtn = document.getElementById("connectBtn");
+  var statusMsg = document.getElementById("statusMsg");
+  var grid = document.getElementById("grid");
+
+  var code = localStorage.getItem("bgh_web_code") || "";
+  codeInput.value = code;
+
+  var FUNCTIONS = [];
+  var switches = {};
+
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+    return fetch(API_BASE + path, opts).then(function (r) { return r.json(); });
+  }
+
+  function buildGrid() {
+    var cats = {};
+    FUNCTIONS.forEach(function (f) {
+      if (!cats[f.category]) cats[f.category] = [];
+      cats[f.category].push(f);
+    });
+    grid.innerHTML = "";
+    Object.keys(cats).forEach(function (catName) {
+      var catBox = document.createElement("div");
+      catBox.className = "cat";
+      var h2 = document.createElement("h2");
+      h2.textContent = catName;
+      catBox.appendChild(h2);
+      cats[catName].forEach(function (f) {
+        var row = document.createElement("div");
+        row.className = "row";
+
+        var name = document.createElement("span");
+        name.className = "name";
+        name.textContent = f.label;
+
+        var label = document.createElement("label");
+        label.className = "switch";
+        var input = document.createElement("input");
+        input.type = "checkbox";
+        var slider = document.createElement("span");
+        slider.className = "slider";
+        label.appendChild(input);
+        label.appendChild(slider);
+
+        input.addEventListener("change", function () {
+          sendCommand(f.key, input.checked);
+        });
+
+        switches[f.key] = input;
+        row.appendChild(name);
+        row.appendChild(label);
+        catBox.appendChild(row);
+      });
+      grid.appendChild(catBox);
+    });
+  }
+
+  function sendCommand(key, value) {
+    if (!code) return;
+    api("/api/command", { method: "POST", body: JSON.stringify({ code: code, key: key, value: value }) });
+  }
+
+  function refreshState() {
+    if (!code) return;
+    api("/api/state?code=" + encodeURIComponent(code)).then(function (r) {
+      if (!r.ok) return;
+      dot.classList.toggle("on", !!r.connected);
+      statusMsg.textContent = r.connected
+        ? "เชื่อมต่อกับ Roblox แล้ว (รหัส " + code + ")"
+        : "ยังไม่เจอ Roblox ฝั่งที่ใช้รหัสนี้ — ตรวจว่าเปิดสคริปต์แล้วและพิมพ์รหัสถูกต้อง";
+      Object.keys(r.state || {}).forEach(function (key) {
+        var el = switches[key];
+        if (el) el.checked = !!r.state[key];
+      });
+    });
+  }
+
+  connectBtn.onclick = function () {
+    code = codeInput.value.trim().toUpperCase();
+    if (!code) return;
+    localStorage.setItem("bgh_web_code", code);
+    refreshState();
+  };
+
+  api("/api/functions").then(function (r) {
+    if (r.ok) {
+      FUNCTIONS = r.functions;
+      buildGrid();
+      if (code) refreshState();
+    }
+  });
+
+  setInterval(refreshState, 2000);
+</script>
+</body>
+</html>
